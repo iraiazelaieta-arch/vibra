@@ -504,6 +504,7 @@ REGLAS DE SELECCIÓN:
 - Cada historia debe tratar un tema DISTINTO: no elijas dos noticias sobre la misma persona, evento, prenda o tendencia, aunque vengan de medios diferentes (si dos medios cuentan lo mismo, elige solo una y úsalas ambas en "fuentes").
 - Prioriza noticias reales (desfiles, campañas, colecciones, lanzamientos, polémicas, premios, estrenos, famosos) frente a guías de compras o listas de prendas de tiendas.
 - Descarta lo que no pertenezca a la sección (recetas, restaurantes, libros, viajes, horóscopos...).
+- Variedad de medios: no bases más de {per_source} historias en el mismo medio; reparte entre todos los medios de la lista.
 {avoid}
 Para cada una escribe con tus propias palabras, con una opinión editorial clara y un tono de crítica cultural:
 - "titulo": titular atractivo en español (máx. 90 caracteres)
@@ -529,6 +530,9 @@ TITULARES:
 {items}"""
 
 
+MAX_PER_SOURCE = 2  # máximo de historias por medio en cada sección (por su fuente principal)
+
+
 def ai_section(name, candidates, n, key, models, avoid_titles=()):
     listing = "\n".join(
         f"[{i}] ({c['source']}) {c['title']} — {c['summary'][:280]}"
@@ -546,6 +550,7 @@ def ai_section(name, candidates, n, key, models, avoid_titles=()):
         n=n + 3,
         items=listing,
         avoid=avoid,
+        per_source=MAX_PER_SOURCE,
     )
 
     data = None
@@ -561,6 +566,8 @@ def ai_section(name, candidates, n, key, models, avoid_titles=()):
 
     stories = []
     accepted = []
+    per_source = {}
+    overflow = []  # historias válidas apartadas por exceso de un mismo medio
 
     for story in raw_stories:
         if len(stories) >= n:
@@ -623,7 +630,7 @@ def ai_section(name, candidates, n, key, models, avoid_titles=()):
             None,
         )
 
-        stories.append({
+        story_out = {
             "title": title,
             "summary": summary,
             "why": str(story.get("clave") or "").strip(),
@@ -633,9 +640,19 @@ def ai_section(name, candidates, n, key, models, avoid_titles=()):
             "image_credit": image_item.get("source", "") if image_item else "",
             "ai": True,
             "_ctx": selected,
-        })
+        }
         accepted.append((title_tokens, urls))
+        main_source = sources[0]["name"] if sources else ""
+        if per_source.get(main_source, 0) >= MAX_PER_SOURCE:
+            overflow.append(story_out)
+            continue
+        per_source[main_source] = per_source.get(main_source, 0) + 1
+        stories.append(story_out)
 
+    # Si no hay suficiente variedad de medios, se completa con las apartadas antes que quedarse corto.
+    if len(stories) < n and overflow:
+        log(f"  · solo {len(stories)} historias respetan el límite por medio; se completan con {min(n - len(stories), len(overflow))} más")
+        stories += overflow[:n - len(stories)]
     return stories
 
 
