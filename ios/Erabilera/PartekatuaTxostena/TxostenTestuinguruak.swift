@@ -1,5 +1,6 @@
 import DeviceActivity
 import Foundation
+import SwiftUI
 
 // App nagusiak eskatzen dituen txostenak eta luzapenak marrazten dituenak.
 extension DeviceActivityReport.Context {
