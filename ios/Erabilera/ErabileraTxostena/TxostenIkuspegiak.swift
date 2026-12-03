@@ -33,13 +33,13 @@ struct GaurIkuspegia: View {
                         .cornerRadius(3)
                     }
                     .chartXAxis {
-                        AxisMarks(values: .stride(by: .hour, count: 6)) {
+                        AxisMarks(values: .stride(by: .hour, count: 6)) { _ in
                             AxisGridLine()
                             AxisValueLabel(format: .dateTime.hour())
                         }
                     }
                     .chartYAxis {
-                        AxisMarks { AxisGridLine(); AxisValueLabel() }
+                        AxisMarks { _ in AxisGridLine(); AxisValueLabel() }
                     }
                     .frame(height: 160)
                 }
@@ -89,7 +89,7 @@ struct AsteaIkuspegia: View {
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
                     }
                     .chartXAxis {
-                        AxisMarks(values: .stride(by: .day)) {
+                        AxisMarks(values: .stride(by: .day)) { _ in
                             AxisValueLabel(format: .dateTime.weekday(.abbreviated))
                         }
                     }

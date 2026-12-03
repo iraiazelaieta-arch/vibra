@@ -6,7 +6,7 @@ import ManagedSettings
 import SwiftUI
 
 @main
-struct ErabileraTxostena: DeviceActivityReportExtension {
+struct TxostenLuzapena: DeviceActivityReportExtension {
     var body: some DeviceActivityReportScene {
         GaurTxostena { GaurIkuspegia(laburpena: $0) }
         AsteaTxostena { AsteaIkuspegia(laburpena: $0) }
