@@ -12,4 +12,5 @@ python scripts/build.py --render                               # solo regenerar 
 
 En [`ios/`](ios/) están las apps nativas para iPhone:
 
-- [**Erabilera**](ios/Erabilera/README.md): monitor de uso del móvil en euskera (tiempo de pantalla, límites, modo fokua y estado del dispositivo).
+- [**Erabilera (gratis)**](ios/Scriptable/README.md): monitor de uso en euskera con Atajos + Scriptable. Sin ordenador ni cuenta de pago.
+- [**Erabilera (app completa)**](ios/Erabilera/README.md): app nativa SwiftUI con Tiempo de uso (límites con bloqueo, modo fokua). Necesita Mac o cuenta de Apple Developer.
