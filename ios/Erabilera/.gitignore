@@ -1,6 +1,0 @@
-# XcodeGen-ek sortzen ditu (project.yml-tik)
-*.xcodeproj/
-*/Info.plist
-*/*.entitlements
-build/
-DerivedData/
