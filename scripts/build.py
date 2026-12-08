@@ -860,7 +860,7 @@ def render(cfg):
     money = cfg.get("monetization", {})
     env = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=select_autoescape(["html", "xml", "webmanifest"]))
     env.filters["date"] = nice_date
-    env.globals.update(site=cfg["site"], money=money, light=light, base_url=base_url,
+    env.globals.update(site=cfg["site"], money=money, analytics=cfg.get("analytics") or {}, light=light, base_url=base_url,
                        year=dt.date.today().year, quote=quote_plus)
 
     if OUT.exists():

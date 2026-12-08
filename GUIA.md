@@ -43,3 +43,9 @@ Se guardan en GitHub → Settings → Secrets and variables → Actions:
 - `GEMINI_API_KEY`: resúmenes con IA (gratis en aistudio.google.com/apikey)
 - `TMDB_API_KEY`: notas de cine y series (gratis en themoviedb.org)
 Sin ellas la web sigue funcionando, pero con titulares y extractos en vez de resúmenes propios.
+
+## Visitas (cuánta gente lee la web)
+La web cuenta las visitas con **GoatCounter** (gratis, de código abierto, sin cookies ni banner).
+1. Crea una cuenta en goatcounter.com con el código **vibrarevista** (si eliges otro, cámbialo en `analytics.goatcounter` de config.yaml).
+2. Mira las visitas en vibrarevista.goatcounter.com o en la app «Fábrica VIBRA» (pestaña Web).
+Vacía `analytics.goatcounter` para quitar el contador.
