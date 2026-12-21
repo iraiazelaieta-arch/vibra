@@ -237,3 +237,30 @@ footer .social h4{margin:0;font-family:var(--serif);font-weight:400;font-size:28
 footer .social nav{margin-top:12px}
 footer .social nav a{background:#fff;color:var(--ink);border-color:#fff}
 footer .social nav a:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* accesibilidad */
+.skip{position:absolute;left:12px;top:-60px;z-index:100;background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;font-weight:800;transition:top .2s}
+.skip:focus{top:12px}
+:focus-visible{outline:2.5px solid var(--accent);outline-offset:3px;border-radius:6px}
+.btn:focus-visible,.chips a:focus-visible{border-radius:99px}
+
+/* imágenes que no cargan: marca VIBRA en lugar de un hueco vacío */
+.media,.art,.relcard .thumb,.archive a{position:relative}
+.media::before,.relcard .thumb::before{content:"VIBRA.";position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-size:clamp(28px,5vw,56px);letter-spacing:.01em;color:rgba(10,10,10,.08)}
+.relcard .thumb::before{font-size:20px}
+.media img,.relcard .thumb img{position:relative}
+.media{background:linear-gradient(135deg,var(--soft),#E2DDD2)}
+.hcard{background:radial-gradient(120% 90% at 100% 0%,#2a2724 0%,var(--ink) 60%)}
+.hcard::before{content:"VIBRA.";position:absolute;top:18px;right:20px;font-family:var(--display);font-size:28px;color:rgba(255,255,255,.14)}
+.hcard img{z-index:0}.hcard::before{z-index:0}
+
+/* artículo: autoría, tiempo de lectura y compartir */
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:-8px 0 26px;font-size:13.5px;font-weight:700;color:var(--muted)}
+.meta>span+span::before{content:"·";margin-right:16px}
+.share{display:flex;gap:6px;margin-left:auto}
+.sh{font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:6px 12px;transition:.2s}
+.sh:hover{border-color:var(--ink);background:var(--ink);color:#fff}
+.src .mins{align-self:center;font-size:12px;font-weight:700;color:var(--muted);margin-left:6px}
+.progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:60;pointer-events:none}
+.progress span{display:block;height:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+@media(max-width:680px){.share{margin-left:0;width:100%}}

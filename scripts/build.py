@@ -15,7 +15,9 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 import unicodedata
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -115,19 +117,24 @@ def page_text(url, limit=4000):
 
 
 def fill_images(stories):
-    for story in stories:
-        story["image"] = ""
-        story["image_credit"] = ""
-
+    """Busca la imagen og:image de la fuente principal de cada historia (todas a la vez)."""
+    def first_image(story):
         for source in story.get("sources", []):
-            if not isinstance(source, dict) or not source.get("url"):
-                continue
+            if isinstance(source, dict) and source.get("url"):
+                image = og_image(source["url"])
+                if image:
+                    return image, source.get("name", "")
+        return story.get("image", ""), story.get("image_credit", "")
 
-            image = og_image(source["url"])
-            if image:
-                story["image"] = image
-                story["image_credit"] = source.get("name", "")
-                break
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for story, (image, credit) in zip(stories, pool.map(first_image, stories)):
+            story["image"], story["image_credit"] = image, credit
+
+
+def fetch_feeds(feeds, since):
+    """Descarga todos los feeds de una sección en paralelo (antes iban uno detrás de otro)."""
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return [it for items in pool.map(lambda f: fetch_feed(f, since), feeds) for it in items]
 
 
 def fetch_feed(feed, since):
@@ -342,10 +349,35 @@ def filter_items(items, exclude_keywords, used_urls, used_titles):
 
 
 # ---------------------------------------------------------------- IA (Gemini, opcional)
-GEMINI_GAP = 13  # segundos entre llamadas: el plan gratuito limita las peticiones por minuto
-MAX_MODELS = 4   # cuántos modelos distintos se prueban, como máximo, antes de rendirse
-_last_call = [0.0]
+GEMINI_GAP = 4.5      # segundos mínimos entre dos peticiones al MISMO modelo (plan gratuito: ~15 por minuto)
+GEMINI_PARALLEL = 4   # peticiones a Gemini que pueden estar en marcha a la vez
+BUSY_COOLDOWN = 45    # segundos que se aparta un modelo saturado (HTTP 503) antes de volver a probarlo
+MAX_MODELS = 6        # cuántos modelos distintos se prueban, como máximo, antes de rendirse
 _available_models = {}
+_lock = threading.Lock()
+_slots = threading.BoundedSemaphore(GEMINI_PARALLEL)
+_next_slot = {}       # modelo -> momento a partir del cual se le puede enviar otra petición
+_dead = set()         # modelos que no existen (404) o sin cuota diaria: no se vuelven a probar en esta ejecución
+_busy_until = {}      # modelo -> momento hasta el que está saturado (503)
+_preferred = []       # el último modelo que respondió bien va primero
+_stats = {}           # modelo -> peticiones correctas (para el resumen final)
+
+
+def _wait_turn(model):
+    """Reserva el siguiente hueco libre para este modelo y espera hasta él (seguro con varios hilos)."""
+    with _lock:
+        now = time.time()
+        start = max(now, _next_slot.get(model, 0))
+        _next_slot[model] = start + GEMINI_GAP
+    time.sleep(max(0, start - time.time()))
+
+
+def _model_order(models):
+    now = time.time()
+    with _lock:
+        alive = [m for m in models if m not in _dead]
+        alive.sort(key=lambda m: (m not in _preferred[:1], _busy_until.get(m, 0) > now))
+    return alive
 
 # Modelos de texto recomendados, por orden de preferencia (se usan solo si tu clave los tiene activos).
 DEFAULT_GEMINI_MODELS = [
@@ -439,61 +471,92 @@ def quota_info(resp):
     return quotas, float(delay.group(1)) if delay else None
 
 
-def gemini(prompt, key, models, schema=None):
+def gemini(prompt, key, models, schema=None, label=""):
+    """Pide JSON a Gemini. Si un modelo no existe, no tiene cuota o está saturado, pasa al siguiente
+    al momento (antes esperaba hasta 40 s por modelo y volvía a probar los modelos muertos en cada llamada)."""
     config = {"responseMimeType": "application/json", "temperature": 0.7, "maxOutputTokens": 32768}
     if schema:
         config["responseSchema"] = schema
     active_models = gemini_models(key, models)
     if not active_models:
         return None
-    for model in active_models:
-        cfg = dict(config)
-        if model.startswith("gemini-2.5-flash"):
-            cfg["thinkingConfig"] = {"thinkingBudget": 0}  # sin "pensar": todo el presupuesto va al texto
-        body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": cfg}
-        for attempt in range(3):
-            time.sleep(max(0, GEMINI_GAP - (time.time() - _last_call[0])))
-            _last_call[0] = time.time()
-            try:
-                r = requests.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-                    json=body, timeout=240)
-                if r.status_code == 429:
-                    quotas, delay = quota_info(r)
-                    log(f"  ! Gemini {model}: HTTP 429 {', '.join(quotas) or r.text[:300]!r}")
-                    # Cuota diaria agotada (o sin cuota gratuita para ese modelo): probar con el siguiente modelo.
-                    if any("PerDay" in q for q in quotas) or (not quotas and "PerDay" in r.text):
+    t0 = time.time()
+    for round_ in range(3):
+        order = _model_order(active_models)
+        if not order:
+            log(f"  ! Gemini: ningún modelo disponible ({', '.join(sorted(_dead))} sin acceso o sin cuota)")
+            return None
+        if round_:
+            # todos fallaron en la vuelta anterior: esperar a que se libere el primero
+            wait = max(0, min(_busy_until.get(m, 0) for m in order) - time.time())
+            time.sleep(min(wait, BUSY_COOLDOWN) + 5 * round_)
+        for model in order:
+            cfg = dict(config)
+            if model.startswith("gemini-2.5-flash"):
+                cfg["thinkingConfig"] = {"thinkingBudget": 0}  # sin "pensar": todo el presupuesto va al texto
+            elif model.startswith("gemini-3"):
+                cfg["thinkingConfig"] = {"thinkingLevel": "low"}  # más rápido; para redactar no hace falta razonar mucho
+            body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": cfg}
+            for attempt in range(2):  # el segundo intento solo se usa si el JSON llega roto o por límite por minuto
+                _wait_turn(model)
+                try:
+                    with _slots:
+                        r = requests.post(
+                            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+                            json=body, timeout=180)
+                    if r.status_code == 400 and "thinking" in r.text.lower() and "thinkingConfig" in cfg:
+                        cfg.pop("thinkingConfig")  # el modelo no admite ese ajuste: repetir sin él
+                        body["generationConfig"] = cfg
+                        continue
+                    if r.status_code == 429:
+                        quotas, delay = quota_info(r)
+                        if any("PerDay" in q for q in quotas) or (not quotas and "PerDay" in r.text):
+                            log(f"  ! Gemini {model}: cuota diaria agotada; se deja de usar hoy")
+                            with _lock:
+                                _dead.add(model)
+                            break
+                        log(f"  ! Gemini {model}: límite por minuto; espero {int(delay or 15)} s")
+                        with _lock:
+                            _next_slot[model] = time.time() + min(60, (delay or 15))
+                        continue
+                    if r.status_code in (404, 403) or (r.status_code == 400 and "not found" in r.text.lower()):
+                        log(f"  ! Gemini {model}: modelo no disponible para tu clave; se descarta")
+                        with _lock:
+                            _dead.add(model)
                         break
-                    time.sleep(min(90, (delay or 20 * (attempt + 1)) + 2))
+                    if r.status_code >= 500:
+                        log(f"  ! Gemini {model}: saturado (HTTP {r.status_code}); pruebo otro modelo")
+                        with _lock:
+                            _busy_until[model] = time.time() + BUSY_COOLDOWN
+                        break
+                    if r.status_code >= 400:
+                        log(f"  ! Gemini {model}: HTTP {r.status_code} {r.text[:400]!r}")
+                        break
+                    payload = r.json()
+                    candidates = payload.get("candidates") or []
+                    if not candidates:
+                        log(f"  ! Gemini {model}: respuesta sin candidatos: {r.text[:300]}")
+                        break
+                    parts = candidates[0].get("content", {}).get("parts", [])
+                    text = "".join(p.get("text", "") for p in parts if p.get("text") and not p.get("thought"))
+                    if not text:
+                        log(f"  ! Gemini {model}: respuesta sin texto JSON (finishReason={candidates[0].get('finishReason')})")
+                        break
+                    data = parse_gemini_json(text)
+                    with _lock:
+                        if model in _preferred:
+                            _preferred.remove(model)
+                        _preferred.insert(0, model)
+                        _stats[model] = _stats.get(model, 0) + 1
+                    log(f"  · Gemini {model} → {label or 'ok'} ({time.time() - t0:.0f} s)")
+                    return data
+                except (json.JSONDecodeError, ValueError) as exc:
+                    log(f"  ! Gemini {model}: JSON no válido ({exc}); reintento")
                     continue
-                if r.status_code >= 500:
-                    log(f"  ! Gemini {model}: HTTP {r.status_code} {r.text[:200]!r}")
-                    time.sleep(20 * (attempt + 1))
-                    continue
-                if r.status_code == 404:
-                    log(f"  ! Gemini {model}: modelo no encontrado")
+                except Exception as exc:
+                    log(f"  ! Gemini {model}: {exc}")
                     break
-                if r.status_code >= 400:
-                    log(f"  ! Gemini {model}: HTTP {r.status_code} {r.text[:400]!r}")
-                    break
-                payload = r.json()
-                candidates = payload.get("candidates") or []
-                if not candidates:
-                    log(f"  ! Gemini {model}: respuesta sin candidatos: {r.text[:500]}")
-                    break
-                parts = candidates[0].get("content", {}).get("parts", [])
-                text = "".join(p.get("text", "") for p in parts if p.get("text") and not p.get("thought"))
-                if not text:
-                    log(f"  ! Gemini {model}: respuesta sin texto JSON (finishReason={candidates[0].get('finishReason')})")
-                    break
-                return parse_gemini_json(text)
-            except (json.JSONDecodeError, ValueError) as exc:
-                log(f"  ! Gemini {model}: JSON no válido ({exc}); reintento")
-                continue
-            except Exception as exc:
-                log(f"  ! Gemini {model}: {exc}")
-                break
     return None
 
 
@@ -533,7 +596,9 @@ TITULARES:
 MAX_PER_SOURCE = 2  # máximo de historias por medio en cada sección (por su fuente principal)
 
 
-def ai_section(name, candidates, n, key, models, avoid_titles=()):
+def ai_section(name, candidates, n, key, models, avoid_titles=(), spare=2):
+    """Pide a Gemini las historias de la sección. Devuelve hasta n + spare (las de reserva sirven
+    para sustituir las que se repitan con otra sección)."""
     listing = "\n".join(
         f"[{i}] ({c['source']}) {c['title']} — {c['summary'][:280]}"
         for i, c in enumerate(candidates)
@@ -555,7 +620,7 @@ def ai_section(name, candidates, n, key, models, avoid_titles=()):
 
     data = None
     for _ in range(2):
-        data = gemini(prompt, key, models)
+        data = gemini(prompt, key, models, label=f"historias de {name}")
         if isinstance(data, dict) and isinstance(data.get("historias"), list):
             break
 
@@ -570,7 +635,7 @@ def ai_section(name, candidates, n, key, models, avoid_titles=()):
     overflow = []  # historias válidas apartadas por exceso de un mismo medio
 
     for story in raw_stories:
-        if len(stories) >= n:
+        if len(stories) >= n + spare:
             break
         if not isinstance(story, dict):
             continue
@@ -653,7 +718,7 @@ def ai_section(name, candidates, n, key, models, avoid_titles=()):
     if len(stories) < n and overflow:
         log(f"  · solo {len(stories)} historias respetan el límite por medio; se completan con {min(n - len(stories), len(overflow))} más")
         stories += overflow[:n - len(stories)]
-    return stories
+    return stories[:n + spare]
 
 
 ARTICLE_PROMPT = """Eres redactora jefa de VIBRA, una revista digital en español de moda, música y cine para un público joven (18-35 años).
@@ -675,6 +740,13 @@ Reglas de rigor:
 - Haz que el texto se sienta como una pieza editorial, no como una copia de prensa.
 - Sin markdown ni emojis.
   
+Estilo (muy importante para que no suene a texto automático):
+- Frases con ritmo variado; datos concretos antes que adjetivos.
+- Evita muletillas y clichés: "en un mundo donde", "sin lugar a dudas", "cabe destacar", "no es solo X, es Y",
+  "en definitiva", "un antes y un después", "más allá de", "en la era de", "redefinir", "icónico" repetido.
+- No empieces dos párrafos seguidos de la misma forma ni repitas la misma idea con otras palabras.
+- Cada subtítulo debe aportar algo (una idea o un dato), no ser genérico.
+
 HISTORIAS:
 {items}"""
 
@@ -697,33 +769,56 @@ ARTICLE_SCHEMA = {
 }
 
 
-def ai_articles(name, stories, key, models, batch=2):
-    done = 0
-    for start in range(0, len(stories), batch):
-        chunk = stories[start:start + batch]
+def _apply_article(story, a):
+    body = []
+    for b in a.get("bloques") or []:
+        sub = re.sub(r"[*#_]+", "", b.get("subtitulo") or "").strip()
+        paras = [re.sub(r"\*\*|__", "", p).strip() for p in b.get("parrafos") or [] if isinstance(p, str) and p.strip()]
+        if paras:
+            body += ([f"## {sub}"] if sub and body else []) + paras
+    words = sum(len(p.split()) for p in body if not p.startswith("## "))
+    if words < 250:
+        log(f"  ! artículo demasiado corto ({words} palabras): {story['title'][:60]}")
+        return False
+    story["body"] = body
+    story["highlight"] = (a.get("destacado") or "").strip().strip('"«»')
+    return True
+
+
+def ai_articles(jobs, key, models, batch=2):
+    """Escribe los artículos de TODAS las secciones a la vez.
+    jobs = [(nombre_sección, [historias])]. Antes se hacía sección a sección y de 2 en 2, en serie."""
+    stories = [s for _, sts in jobs for s in sts]
+    # 1) material de referencia de todas las fuentes en paralelo (antes, una descarga detrás de otra)
+    links = list(dict.fromkeys(c["link"] for s in stories for c in s.get("_ctx", [])))
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        texts = dict(zip(links, pool.map(page_text, links)))
+
+    def write(name, chunk):
         blocks = []
         for i, s in enumerate(chunk):
-            refs = "\n".join(f"Material de {c['source']}: {page_text(c['link']) or c['summary']}" for c in s.get("_ctx", []))
+            refs = "\n".join(f"Material de {c['source']}: {texts.get(c['link']) or c['summary']}" for c in s.get("_ctx", []))
             blocks.append(f"### [{i}] {s['title']}\nResumen: {s['summary']}\n{refs}")
-        data = gemini(ARTICLE_PROMPT.format(section=name, items="\n\n".join(blocks)), key, models, ARTICLE_SCHEMA) or {}
-        for a in data.get("articulos", []):
+        data = gemini(ARTICLE_PROMPT.format(section=name, items="\n\n".join(blocks)), key, models, ARTICLE_SCHEMA,
+                      label=f"{len(chunk)} artículo(s) de {name}") or {}
+        for a in data.get("articulos", []) if isinstance(data, dict) else []:
             i = a.get("id")
-            if not isinstance(i, int) or not 0 <= i < len(chunk):
-                continue
-            body = []
-            for b in a.get("bloques") or []:
-                sub = re.sub(r"[*#_]+", "", b.get("subtitulo") or "").strip()
-                paras = [re.sub(r"\*\*|__", "", p).strip() for p in b.get("parrafos") or [] if isinstance(p, str) and p.strip()]
-                if paras:
-                    body += ([f"## {sub}"] if sub and body else []) + paras
-            words = sum(len(p.split()) for p in body if not p.startswith("## "))
-            if words >= 250:
-                chunk[i]["body"] = body
-                chunk[i]["highlight"] = (a.get("destacado") or "").strip().strip('"«»')
-                done += 1
-            else:
-                log(f"  ! artículo demasiado corto ({words} palabras): {chunk[i]['title'][:60]}")
-    log(f"  · artículos propios: {done}/{len(stories)}")
+            if isinstance(i, int) and 0 <= i < len(chunk) and not chunk[i].get("body"):
+                _apply_article(chunk[i], a)
+
+    def run(tasks):
+        with ThreadPoolExecutor(max_workers=GEMINI_PARALLEL) as pool:
+            list(pool.map(lambda t: write(*t), tasks))
+
+    # 2) todos los lotes a la vez (el límite de peticiones lo controla gemini())
+    run([(name, sts[i:i + batch]) for name, sts in jobs for i in range(0, len(sts), batch)])
+    # 3) segunda oportunidad, de uno en uno, para los que fallaron o salieron cortos
+    missing = [(name, [s]) for name, sts in jobs for s in sts if not s.get("body")]
+    if missing:
+        log(f"  · reintento de {len(missing)} artículo(s) que fallaron")
+        run(missing)
+    for name, sts in jobs:
+        log(f"  · artículos propios de {name}: {sum(1 for s in sts if s.get('body'))}/{len(sts)}")
 
 
 # ---------------------------------------------------------------- edición
@@ -770,35 +865,58 @@ def make_edition(cfg):
     country = cfg["charts"]["country"]
 
     used_urls, used_titles = previous_used(edition["id"])
-    for sid, sec in cfg["sections"].items():
-        log(f"Sección {sec['title']}")
-        items = [it for f in sec["feeds"] for it in fetch_feed(f, since)]
+    t0 = time.time()
+
+    # 1) Noticias + selección de historias de las tres secciones A LA VEZ
+    def prepare(sid, sec):
+        items = fetch_feeds(sec["feeds"], since)
         total = len(items)
         items = filter_items(items, sec.get("exclude_keywords"), used_urls, used_titles)
-        log(f"  · {len(items)} noticias válidas de {total} (sin duplicados, sin temas ajenos, sin repetir ediciones anteriores)")
+        log(f"{sec['title']}: {len(items)} noticias válidas de {total} (sin duplicados, sin temas ajenos, sin repetir ediciones anteriores)")
         ranked = rank_items(items)
         candidates = diverse_pick(ranked, 40, per_source=8)
         stories = ai_section(sec["title"], candidates, n, gkey, cfg["ai"]["models"],
-                             avoid_titles=previous_titles(edition["id"], sid, n * 2)) if gkey and candidates else []
+                             avoid_titles=previous_titles(edition["id"], sid, n * 2)) if candidates else []
+        if not stories and candidates:
+            raise RuntimeError(f"Gemini no generó historias válidas para {sec['title']}; "
+                               "revisa la respuesta anterior y la cuota de la API")
+        return sid, sec, ranked, stories
+
+    with ThreadPoolExecutor(max_workers=len(cfg["sections"])) as pool:
+        prepared = list(pool.map(lambda kv: prepare(*kv), cfg["sections"].items()))
+    log(f"Historias elegidas en {time.time() - t0:.0f} s")
+
+    # 2) Sin temas repetidos ENTRE secciones (p. ej. la misma artista en Moda y en Música):
+    #    la sección posterior la cambia por una de reserva.
+    seen = []
+    for sid, sec, ranked, stories in prepared:
+        keep, spare = [], len(stories) - n  # solo se cambia si hay historias de reserva
+        for s in stories:
+            toks = topic_tokens(s["title"])
+            if spare > 0 and any(len(toks & t) >= 2 for t in seen):
+                spare -= 1
+                log(f"  · {sec['title']}: tema ya tratado en otra sección, se cambia: {s['title'][:60]}")
+                continue
+            keep.append(s)
+        stories[:] = keep[:n]
+        seen += [topic_tokens(s["title"]) for s in stories]
+
+    # 3) Artículos largos de todas las secciones a la vez
+    ai_articles([(sec["title"], stories) for _, sec, _, stories in prepared if stories], gkey, cfg["ai"]["models"])
+    log(f"Artículos escritos en {time.time() - t0:.0f} s")
+
+    for sid, sec, ranked, stories in prepared:
         if not stories:
-            if candidates:
-                raise RuntimeError(
-                    f"Gemini no generó historias válidas para {sec['title']}; "
-                    "revisa la respuesta anterior y la cuota de la API"
-                )
-            stories = plain_section(candidates, n)
-        else:
-            # Genera el artículo de cada historia aunque Gemini devuelva menos de las solicitadas.
-            ai_articles(sec["title"], stories, gkey, cfg["ai"]["models"])
+            stories = plain_section(diverse_pick(ranked, 40, per_source=8), n)
         # lo ya usado en las historias no se vuelve a mostrar en "También se ha hablado de…"
         taken_urls = {c["link"] for s in stories for c in s.get("_ctx", [])} | {x["url"] for s in stories for x in s["sources"]}
         taken_tokens = [topic_tokens(s["title"]) for s in stories] + [topic_tokens(c["title"]) for s in stories for c in s.get("_ctx", [])]
         for s in stories:
             s.pop("_ctx", None)
-        fill_images(stories)
         heads = diverse_pick(ranked, 8, per_source=2, avoid_tokens=taken_tokens, avoid_urls=taken_urls)
         edition["sections"][sid] = {"title": sec["title"], "stories": stories, "headlines": [
             {"title": c["title"], "source": c["source"], "url": c["link"], "image": c.get("image", "")} for c in heads]}
+    fill_images([s for sec in edition["sections"].values() for s in sec["stories"]])
 
     log("Listas y valoraciones")
     edition["sections"]["musica"]["albums"] = apple_music_chart(country, "albums")
@@ -812,9 +930,11 @@ def make_edition(cfg):
 
     if gkey:
         heads = "\n".join(f"- {s['title']}" for sec in edition["sections"].values() for s in sec["stories"][:3])
-        intro = gemini(INTRO_PROMPT.format(items=heads), gkey, cfg["ai"]["models"]) or {}
+        intro = gemini(INTRO_PROMPT.format(items=heads), gkey, cfg["ai"]["models"], label="portada") or {}
         edition["headline"] = intro.get("titular", "")
         edition["intro"] = intro.get("intro", "")
+    log(f"Edición lista en {time.time() - t0:.0f} s · respuestas por modelo: "
+        + ", ".join(f"{m}={c}" for m, c in _stats.items()) + (f" · descartados: {', '.join(sorted(_dead))}" if _dead else ""))
     return edition
 
 
@@ -831,6 +951,19 @@ MONTHS = "enero febrero marzo abril mayo junio julio agosto septiembre octubre n
 def nice_date(iso):
     d = dt.date.fromisoformat(iso[:10])
     return f"{d.day} de {MONTHS[d.month - 1]} de {d.year}"
+
+
+def rfc822(iso):
+    """Fecha en el formato que exige RSS (antes se ponía 2026-12-21 y los lectores la rechazaban)."""
+    d = dt.datetime.fromisoformat(iso) if "T" in iso else dt.datetime.fromisoformat(iso[:10] + "T08:00:00+00:00")
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=dt.timezone.utc)
+    return d.strftime("%a, %d %b %Y %H:%M:%S %z")
+
+
+def reading_time(story):
+    words = sum(len(p.split()) for p in story.get("body") or [] if not p.startswith("## ")) or len((story.get("summary") or "").split())
+    return max(1, round(words / 220))
 
 
 def slugify(text):
@@ -860,6 +993,9 @@ def render(cfg):
     money = cfg.get("monetization", {})
     env = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=select_autoescape(["html", "xml", "webmanifest"]))
     env.filters["date"] = nice_date
+    env.filters["rfc822"] = rfc822
+    env.filters["tojson_ld"] = lambda obj: json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+    env.globals["reading_time"] = reading_time
     env.globals.update(site=cfg["site"], money=money, analytics=cfg.get("analytics") or {}, light=light, base_url=base_url,
                        year=dt.date.today().year, quote=quote_plus)
 

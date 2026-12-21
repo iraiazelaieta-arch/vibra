@@ -20,6 +20,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30   # si Gemini se queda colgado, que no tenga la ejecución bloqueada 6 horas
     steps:
       - uses: actions/checkout@v4
         with:
