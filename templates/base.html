@@ -25,14 +25,14 @@
 <link rel="apple-touch-icon" href="{{ root }}static/img/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ root }}static/style.css">
-{% if money.adsense_client %}<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ money.adsense_client }}" crossorigin="anonymous"></script>{% endif %}
+<link rel="stylesheet" href="{{ root }}static/style.css?v={{ build_id }}">
+{% if money.adsense_client %}<meta name="google-adsense-account" content="{{ money.adsense_client }}">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ money.adsense_client }}" crossorigin="anonymous"></script>{% endif %}
 {% if analytics.goatcounter %}<script data-goatcounter="https://{{ analytics.goatcounter }}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>{% endif %}
 <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "Organization", "name": site.name, "url": base_url ~ "/", "logo": base_url ~ "/static/img/icon-512.png", "sameAs": (site.social or {}).values()|select|list}|tojson_ld|safe }}</script>
 {% block jsonld %}{% endblock %}
 </head>
 <body>
-<a class="skip" href="#main">Saltar al contenido</a>
 <header class="top">
   <a class="brand" href="{{ root }}" aria-label="{{ site.name }} inicio"><img src="{{ root }}static/img/logo.svg" alt="{{ site.name }}"></a>
   <nav class="chips">
@@ -63,6 +63,6 @@
   <a href="{{ root }}archivo/"><svg viewBox="0 0 24 24"><path d="M4 4h16v4H4zm1 4h14v12H5zm5 4h4"/></svg>Archivo</a>
 </nav>
 <div class="ios-hint" id="ioshint" hidden>Para instalar VIBRA: pulsa <b>Compartir</b> y luego <b>"Añadir a pantalla de inicio"</b>. <button onclick="this.parentNode.hidden=true">OK</button></div>
-<script src="{{ root }}static/app.js" defer></script>
+<script src="{{ root }}static/app.js?v={{ build_id }}" defer></script>
 </body>
 </html>

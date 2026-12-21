@@ -1014,6 +1014,8 @@ def render(cfg):
     env.filters["rfc822"] = rfc822
     env.filters["tojson_ld"] = lambda obj: json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
     env.globals["reading_time"] = reading_time
+    env.globals["build_id"] = dt.datetime.now().strftime("%Y%m%d%H%M")
+    env.filters["shortdate"] = lambda iso: (lambda d: f"{d.day} {MONTHS[d.month - 1][:3]} {d.year}")(dt.date.fromisoformat(iso[:10]))
     env.globals.update(site=cfg["site"], money=money, analytics=cfg.get("analytics") or {}, light=light, base_url=base_url,
                        year=dt.date.today().year, quote=quote_plus)
 

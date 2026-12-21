@@ -14,18 +14,6 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register(root + "sw.js");
 }
 
-// Compartir artículo: menú nativo del móvil si existe; si no, copiar el enlace
-document.querySelectorAll(".share [data-copy]").forEach((b) => b.addEventListener("click", async () => {
-  const box = b.closest(".share");
-  const data = { title: box.dataset.title, url: box.dataset.url || location.href };
-  try {
-    if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share(data); return; }
-    await navigator.clipboard.writeText(data.url);
-    b.textContent = "¡Enlace copiado!";
-    setTimeout(() => (b.textContent = "Copiar enlace"), 2000);
-  } catch (_) {}
-}));
-
 // Barra de progreso de lectura en los artículos
 const bar = document.querySelector(".progress span");
 const post = document.querySelector(".post");

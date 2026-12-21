@@ -24,14 +24,6 @@
   <p class="sticker">{{ sec.title }} · Nº {{ e.week }} · {{ e.date|date }}</p>
   <h1>{{ s.title }}</h1>
   {% if s.summary %}<p class="lead">{{ s.summary }}</p>{% endif %}
-  {% set share_url = base_url ~ '/semana/' ~ e.id ~ '/' ~ s.slug ~ '/' %}
-  <div class="meta">
-    <span>Redacción {{ site.name }}</span><span>{{ reading_time(s) }} min de lectura</span>
-    <div class="share" data-title="{{ s.title }}" data-url="{{ share_url }}">
-      <a class="sh" href="https://wa.me/?text={{ quote(s.title ~ ' ' ~ share_url) }}" target="_blank" rel="noopener" aria-label="Compartir por WhatsApp">WhatsApp</a>
-      <a class="sh" href="https://twitter.com/intent/tweet?text={{ quote(s.title) }}&url={{ quote(share_url) }}" target="_blank" rel="noopener" aria-label="Compartir en X">X</a>
-      <button class="sh" type="button" data-copy>Copiar enlace</button>
-    </div>
   </div>
   {% if s.photo or s.image %}<figure class="cover">{{ pic(s, root, sizes="(max-width: 800px) 100vw, 760px", eager=True, alt=s.title) }}<figcaption>{{ credit(s, "") }}</figcaption></figure>{% endif %}
   <div class="prose">
