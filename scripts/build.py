@@ -729,12 +729,14 @@ ARTICLE_PROMPT = """Eres redactora jefa de VIBRA, una revista digital en españo
 Escribe un artículo propio, largo y atractivo, sobre cada una de las historias de la sección "{section}" que tienes abajo.
   
 Cómo tiene que ser cada artículo:
-- Entre 600 y 900 palabras, en español de España, con tono cercano, vivo y periodístico, como en Vogue, Rolling Stone o Fotogramas.
+- Entre 850 y 1100 palabras, en español de España, con tono cercano, vivo y periodístico, como en Vogue, Rolling Stone o Fotogramas.
 - Empieza con un primer párrafo gancho que atrape desde la primera frase.
-- Organízalo en 3 o 4 bloques, cada uno con un subtítulo corto y llamativo (máx. 8 palabras) y 2 o 3 párrafos.
+- Organízalo en 5 bloques, cada uno con un subtítulo corto y llamativo (máx. 8 palabras) y EXACTAMENTE 3 párrafos de 60 a 80 palabras cada uno.
+- Los 5 bloques, en este orden: 1) qué ha pasado, con detalle; 2) el contexto y los antecedentes (trayectoria, casos parecidos);
+  3) por qué importa ahora (industria, público, redes); 4) la opinión de VIBRA: una postura clara y argumentada, con algún matiz o crítica;
+  5) qué viene ahora y qué conviene seguir, con un cierre que invite a opinar.
 - Cuenta qué ha pasado con detalle, da contexto, explica por qué importa y qué se puede esperar a continuación.
 - Añade una opinión editorial clara, no solo describir: explica qué significa, por qué encaja en la conversación cultural, y qué efecto puede tener.
-- Termina con un párrafo de cierre que invite a opinar o a seguir la historia.
 - "destacado": una frase potente del propio artículo para destacar (máx. 25 palabras). No pongas citas entre comillas atribuidas a nadie.
   
 Reglas de rigor:
@@ -791,10 +793,10 @@ def _apply_article(story, a):
     return True
 
 
-MIN_WORDS = 550  # por debajo, el artículo se vuelve a pedir una vez (se queda la versión más larga)
+MIN_WORDS = 750  # por debajo, el artículo se vuelve a pedir una vez (se queda la versión más larga)
 
 
-def ai_articles(jobs, key, models, batch=1):
+def ai_articles(jobs, key, models, batch=1, expand=False):
     """Escribe los artículos de TODAS las secciones a la vez.
     jobs = [(nombre_sección, [historias])]. Antes se hacía sección a sección y de 2 en 2, en serie."""
     stories = [s for _, sts in jobs for s in sts]
@@ -810,8 +812,17 @@ def ai_articles(jobs, key, models, batch=1):
             blocks.append(f"### [{i}] {s['title']}\nResumen: {s['summary']}\n{refs}")
         prompt = ARTICLE_PROMPT.format(section=name, items="\n\n".join(blocks))
         if longer:
-            prompt += ("\n\nIMPORTANTE: la versión anterior se quedó corta. Este artículo debe tener AL MENOS 700 palabras: "
-                       "4 bloques con 3 párrafos cada uno, con más contexto, antecedentes y consecuencias.")
+            prev = [s.get("body") or [] for s in chunk]
+            if any(prev):
+                # ampliar el texto ya escrito rinde mucho más que pedirlo otra vez desde cero
+                prompt += ("\n\nIMPORTANTE: esta es la versión anterior, que se quedó corta. Devuélvela COMPLETA y AMPLIADA "
+                           "a 5 bloques de 3 párrafos (60-80 palabras cada párrafo): conserva lo bueno, añade contexto, "
+                           "antecedentes, comparaciones con casos parecidos y la opinión argumentada de VIBRA. "
+                           "No rellenes con frases vacías.\n\n" +
+                           "\n\n".join(f"VERSIÓN ANTERIOR [{i}]:\n" + "\n".join(b) for i, b in enumerate(prev) if b))
+            else:
+                prompt += ("\n\nIMPORTANTE: la versión anterior falló. Este artículo debe tener AL MENOS 850 palabras: "
+                           "5 bloques con 3 párrafos cada uno.")
         data = gemini(prompt, key, models, ARTICLE_SCHEMA,
                       label=f"{len(chunk)} artículo(s) de {name}") or {}
         for a in data.get("articulos", []) if isinstance(data, dict) else []:
@@ -824,7 +835,9 @@ def ai_articles(jobs, key, models, batch=1):
             list(pool.map(lambda t: write(*t), tasks))
 
     # 2) todos los lotes a la vez (el límite de peticiones lo controla gemini())
-    run([(name, sts[i:i + batch]) for name, sts in jobs for i in range(0, len(sts), batch)])
+    #    (expand=True: artículos ya escritos que solo hay que ampliar; se piden directamente en modo «ampliar»)
+    if not expand:
+        run([(name, sts[i:i + batch]) for name, sts in jobs for i in range(0, len(sts), batch)])
     # 3) segunda oportunidad para los que fallaron o salieron cortos (se queda la versión más larga)
     retry = [(name, [s]) for name, sts in jobs for s in sts if s.get("_words", 0) < MIN_WORDS]
     if retry:
@@ -1040,7 +1053,7 @@ def render(cfg):
             write(f"semana/{e['id']}/{s['slug']}/index.html", "article.html", 3,
                   e=e, sid=sid, sec=sec, s=s, related=related[:6])
     write("archivo/index.html", "archive.html", 1, editions=editions)
-    for page in ("aviso-legal", "privacidad", "cookies", "sobre-vibra"):
+    for page in ("aviso-legal", "privacidad", "cookies", "sobre-vibra", "contacto"):
         write(f"{page}/index.html", f"{page}.html", 1)
     write("rss.xml", "rss.xml", 0, editions=editions[:20])
     write("manifest.webmanifest", "manifest.webmanifest", 0)
@@ -1056,13 +1069,53 @@ def render(cfg):
     log(f"Web generada en {OUT} ({len(editions)} ediciones)")
 
 
+def expand_old(cfg, limit):
+    """Amplía los artículos cortos de ediciones anteriores (los más cortos primero), como mucho `limit` por ejecución.
+    Así el archivo deja de tener páginas flojas sin gastar todo el cupo gratis de Gemini en un día."""
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key or limit <= 0:
+        log("Ampliar artículos: falta GEMINI_API_KEY o el límite es 0")
+        return
+    models = cfg["ai"]["models"]
+    eds = {p: json.loads(p.read_text(encoding="utf-8")) for p in sorted(DATA.glob("*.json"))}
+    cands = []
+    for p, ed in eds.items():
+        for sec in ed.get("sections", {}).values():
+            for st in sec.get("stories", []):
+                w = sum(len(x.split()) for x in st.get("body") or [] if not x.startswith("## "))
+                if w < MIN_WORDS and st.get("expand_tries", 0) < 2 and st.get("sources"):
+                    cands.append((w, p, sec.get("title", ""), st))
+    cands.sort(key=lambda c: c[0])
+    cands = cands[:limit]
+    if not cands:
+        log("Ampliar artículos: no queda ninguno corto")
+        return
+    log(f"Ampliando {len(cands)} artículo(s) antiguos (de {cands[0][0]} a {cands[-1][0]} palabras)")
+    for w, _, _, st in cands:
+        st["_words"] = w
+        st["expand_tries"] = st.get("expand_tries", 0) + 1
+        st["_ctx"] = [{"link": x["url"], "source": x.get("name", ""), "summary": st.get("summary", "")}
+                      for x in st["sources"] if x.get("url")]
+    by_sec = {}
+    for _, _, name, st in cands:
+        by_sec.setdefault(name, []).append(st)
+    ai_articles(list(by_sec.items()), key, models, expand=True)
+    for _, _, _, st in cands:
+        st.pop("_ctx", None)
+    for p, ed in eds.items():
+        p.write_text(json.dumps(ed, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--render", action="store_true", help="solo regenerar la web")
     ap.add_argument("--images", action="store_true", help="poner foto propia a las historias que no la tengan y regenerar la web")
+    ap.add_argument("--ampliar", type=int, metavar="N", help="ampliar hasta N artículos cortos de ediciones anteriores")
     args = ap.parse_args()
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
-    if args.images:
+    if args.ampliar is not None:
+        expand_old(cfg, args.ampliar)
+    elif args.images:
         localize_all()
     elif not args.render:
         edition = make_edition(cfg)
