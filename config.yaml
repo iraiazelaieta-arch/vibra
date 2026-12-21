@@ -32,8 +32,20 @@ monetization:
 analytics:
   goatcounter: "vibrarevista"
 
+# Newsletter automática con Brevo (gratis hasta 300 emails al día).
+# 1) En Brevo: Contactos > Listas, copia el número (ID) de la lista de tu formulario y ponlo en brevo_list_id.
+# 2) En Brevo: Remitentes, verifica sender_email.
+# 3) En Brevo: SMTP y API > Claves API, crea una y guárdala en GitHub como secreto BREVO_API_KEY.
+# modo: "borrador" = cada lunes la deja preparada en Brevo y tú pulsas Enviar; "enviar" = sale sola.
+newsletter:
+  brevo_list_id: ""
+  sender_email: "vibrarevistaoficial@gmail.com"
+  sender_name: "VIBRA"
+  modo: "borrador"
+
 ai:
-  models: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"]
+  # Por orden de preferencia. Los que no existan o no tengan cuota se descartan solos durante la ejecución.
+  models: ["gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest"]
   items_per_section: 6
 
 sections:

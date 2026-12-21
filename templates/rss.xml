@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><channel>
 <title>{{ site.name }}</title><link>{{ base_url }}/</link><description>{{ site.description }}</description><language>es</language>
-{% for e in editions %}<item><title>{{ e.headline or ('Semana ' ~ e.week ~ ' de ' ~ e.year) }}</title><link>{{ base_url }}/semana/{{ e.id }}/</link><guid>{{ base_url }}/semana/{{ e.id }}/</guid><pubDate>{{ e.date }}</pubDate><description>{{ e.intro or site.description }}</description></item>
-{% endfor %}</channel></rss>
+<atom:link href="{{ base_url }}/rss.xml" rel="self" type="application/rss+xml"/>
+{% if editions %}<lastBuildDate>{{ editions[0].generated_at|rfc822 }}</lastBuildDate>{% endif %}
+{% for e in editions[:6] %}{% for sid, sec in e.sections.items() %}{% for s in sec.stories %}<item><title>{{ s.title }}</title><link>{{ base_url }}/semana/{{ e.id }}/{{ s.slug }}/</link><guid isPermaLink="true">{{ base_url }}/semana/{{ e.id }}/{{ s.slug }}/</guid><pubDate>{{ (e.generated_at or e.date)|rfc822 }}</pubDate><category>{{ sec.title }}</category><description>{{ s.summary }}</description>{% if s.photo %}<media:content url="{{ base_url }}/{{ s.photo.src }}" medium="image" width="{{ s.photo.w }}" height="{{ s.photo.h }}"/>{% elif s.image %}<media:content url="{{ s.image }}" medium="image"/>{% endif %}</item>
+{% endfor %}{% endfor %}{% endfor %}</channel></rss>

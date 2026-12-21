@@ -49,3 +49,12 @@ La web cuenta las visitas con **GoatCounter** (gratis, de código abierto, sin c
 1. Crea una cuenta en goatcounter.com con el código **vibrarevista** (si eliges otro, cámbialo en `analytics.goatcounter` de config.yaml).
 2. Mira las visitas en vibrarevista.goatcounter.com o en la app «Fábrica VIBRA» (pestaña Web).
 Vacía `analytics.goatcounter` para quitar el contador.
+
+## Fotos
+Cada artículo lleva la foto de la propia noticia original (no una cualquiera): se descarga, se descartan logos y fotos pequeñas, se guarda en `data/img/` en buena calidad y se encuadra en las caras para que no salgan cortadas. Debajo aparece «Foto: medio» con enlace a la noticia. Si una noticia no tiene foto buena, se busca una libre en Wikipedia de la persona u obra protagonista.
+
+## Newsletter automática (Brevo)
+1. En Brevo, Contactos › Listas: copia el número de la lista de tu formulario en `newsletter.brevo_list_id` de config.yaml.
+2. En Brevo, Remitentes: verifica el email de `newsletter.sender_email`.
+3. En Brevo, SMTP y API › Claves API: crea una clave y guárdala en GitHub como secreto `BREVO_API_KEY`.
+Con `modo: "borrador"` cada lunes queda la campaña preparada en Brevo y tú pulsas Enviar; con `modo: "enviar"` sale sola. Nunca se envía dos veces la misma edición.

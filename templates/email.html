@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ e.headline or site.name }}</title></head>
+<body style="margin:0;padding:0;background:#F5F3EE;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F3EE;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;font-family:Helvetica,Arial,sans-serif;color:#0A0A0A;">
+  <tr><td style="padding:0 0 18px;border-bottom:2px solid #0A0A0A;">
+    <a href="{{ base_url }}/" style="text-decoration:none;color:#0A0A0A;font-family:Impact,'Arial Narrow',sans-serif;font-size:40px;letter-spacing:1px;">VIBRA<span style="color:#FF3B1F;">.</span></a>
+    <div style="font-size:11px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:#FF3B1F;margin-top:6px;">Nº {{ e.week }} · {{ e.date|date }}</div>
+  </td></tr>
+  <tr><td style="padding:26px 0 8px;">
+    <h1 style="margin:0 0 14px;font-family:Georgia,serif;font-weight:normal;font-size:34px;line-height:1.05;">{{ e.headline or "Lo que vibra esta semana" }}</h1>
+    {% if e.intro %}<p style="margin:0;font-size:16px;line-height:1.55;color:#2b2925;">{{ e.intro }}</p>{% endif %}
+  </td></tr>
+  {% for sid, sec in e.sections.items() %}{% if sec.stories %}
+  <tr><td style="padding:30px 0 6px;border-bottom:1px solid #0A0A0A;font-family:Impact,'Arial Narrow',sans-serif;font-size:30px;text-transform:uppercase;">{{ sec.title }}</td></tr>
+  {% for s in sec.stories[:3] %}{% set url = base_url ~ '/semana/' ~ e.id ~ '/' ~ s.slug ~ '/' %}
+  <tr><td style="padding:18px 0;border-bottom:1px solid #E3DFD6;">
+    {% if s.photo %}<a href="{{ url }}"><img src="{{ base_url }}/{{ s.photo.src }}" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;border-radius:14px;"></a>
+    <div style="font-size:10px;color:#8C8880;margin:4px 0 0;">Foto: {{ s.photo.credit }}</div>{% endif %}
+    <h2 style="margin:12px 0 6px;font-size:20px;line-height:1.25;"><a href="{{ url }}" style="color:#0A0A0A;text-decoration:none;">{{ s.title }}</a></h2>
+    <p style="margin:0 0 10px;font-size:15px;line-height:1.5;color:#5E5B55;">{{ s.summary }}</p>
+    <a href="{{ url }}" style="display:inline-block;background:#0A0A0A;color:#fff;text-decoration:none;font-weight:bold;font-size:13px;padding:9px 16px;border-radius:99px;">Leer artículo →</a>
+  </td></tr>
+  {% endfor %}{% endif %}{% endfor %}
+  <tr><td align="center" style="padding:30px 0;">
+    <a href="{{ base_url }}/semana/{{ e.id }}/" style="display:inline-block;background:#FF3B1F;color:#fff;text-decoration:none;font-weight:bold;font-size:15px;padding:14px 28px;border-radius:99px;">Ver la edición completa</a>
+  </td></tr>
+  <tr><td style="padding:20px 0;border-top:1px solid #E3DFD6;font-size:11px;line-height:1.5;color:#8C8880;text-align:center;">
+    Recibes este email porque te suscribiste a {{ site.name }}.<br>
+    <a href="{{ '{{ unsubscribe }}' }}" style="color:#8C8880;">Darse de baja</a> · <a href="{{ base_url }}/" style="color:#8C8880;">{{ base_url|replace('https://','') }}</a>
+  </td></tr>
+</table></td></tr></table>
+</body></html>
