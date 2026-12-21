@@ -3,7 +3,7 @@
 {% block content %}
 <section class="page">
   <h1>Qué es {{ site.name }}</h1>
-  <p>{{ site.name }} es tu resumen semanal de cultura pop. Cada lunes revisamos lo que han publicado las revistas y webs de referencia en moda (Vogue, Elle, Harper's Bazaar, Telva, WWD), música (Rolling Stone, Billboard, Pitchfork, Jenesaispop, Mondo Sonoro) y cine (Fotogramas, Espinof, SensaCine, Variety, IndieWire), y lo contamos en VIBRA para que lo leas en 5 minutos sin saltar de web en web.</p>
+  <p>{{ site.name }} es tu resumen semanal de cultura pop. Cada lunes revisamos lo que han publicado las revistas y webs de referencia en moda (Vogue, Elle, Harper's Bazaar, Telva, WWD), música (Rolling Stone, Billboard, Pitchfork, Jenesaispop, Mondo Sonoro) y cine (Fotogramas, Espinof, SensaCine, Variety, IndieWire), y lo contamos en VIBRA con artículos propios, contexto y opinión, para que no tengas que saltar de web en web.</p>
   <h2 id="como-trabajamos">Cómo trabajamos</h2>
   <ul>
     <li><b>Selección:</b> cada semana leemos cientos de noticias de esos medios y nos quedamos con los temas de los que más se habla, sin repetir lo ya publicado en ediciones anteriores.</li>
@@ -18,6 +18,6 @@
   <h2>Publicidad y afiliados</h2>
   <p>{{ site.name }} es gratuita y se financia con publicidad y enlaces de afiliado, que se señalan siempre como tales. Las marcas no pagan por aparecer en los artículos.</p>
   <p>{{ site.name }} no está afiliada a ninguno de los medios citados.</p>
-  {% if site.contact_email %}<p>Contacto: <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a></p>{% endif %}
+  <p>¿Dudas, correcciones o propuestas? Visita nuestra página de <a href="{{ root }}contacto/">contacto</a>.</p>
 </section>
 {% endblock %}

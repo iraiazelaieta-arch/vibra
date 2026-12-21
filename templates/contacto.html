@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Contacto · {{ site.name }}{% endblock %}
+{% block content %}
+<section class="page">
+  <h1>Contacto</h1>
+  <p>¿Tienes una noticia, una propuesta o has visto un error? Escríbenos: leemos todos los mensajes y respondemos en un máximo de 48 horas.</p>
+  {% if site.contact_email %}<p><b>Correo:</b> <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a></p>{% endif %}
+  {% for name, url in (site.social or {}).items() if url %}<p><b>{{ name }}:</b> <a href="{{ url }}" target="_blank" rel="noopener me">{{ url | replace("https://www.", "") | replace("https://", "") }}</a></p>{% endfor %}
+  <h2>Para qué puedes escribirnos</h2>
+  <ul>
+    <li><b>Correcciones:</b> indícanos el enlace del artículo y el dato que hay que corregir.</li>
+    <li><b>Fotografías:</b> si eres titular de una imagen y quieres que la retiremos, la quitamos en menos de 48 horas.</li>
+    <li><b>Prensa y marcas:</b> lanzamientos, estrenos, discos o colecciones que creas que encajan en {{ site.name }}.</li>
+    <li><b>Publicidad:</b> colaboraciones y espacios publicitarios.</li>
+  </ul>
+  <p>Más información sobre cómo trabajamos en <a href="{{ root }}sobre-vibra/">Qué es {{ site.name }}</a>.</p>
+</section>
+{% endblock %}

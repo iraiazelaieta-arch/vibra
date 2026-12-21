@@ -2,8 +2,15 @@ name: Edición semanal
 
 on:
   schedule:
+    - cron: "30 4 * * 0,2-6"   # martes a domingo: ampliar artículos antiguos cortos (no toca el cupo de Gemini del lunes)
     - cron: "0 8 * * 1"   # cada lunes a las 08:00 UTC (10:00 en España en verano, 09:00 en invierno), tras el reinicio diario de la cuota gratuita de Gemini
   workflow_dispatch:       # botón "Run workflow" para lanzarla a mano
+    inputs:
+      tarea:
+        description: "Qué hacer"
+        type: choice
+        options: [edicion, ampliar]
+        default: edicion
   push:
     branches: [main]
     paths: ["config.yaml", "templates/**", "static/**", "scripts/**"]
@@ -45,8 +52,14 @@ jobs:
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: python scripts/build.py --images
+      - name: Ampliar artículos antiguos que se quedaron cortos
+        if: github.event.schedule == '30 4 * * 0,2-6' || inputs.tarea == 'ampliar'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: python scripts/build.py --ampliar 40
       - name: Crear la edición de la semana
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && github.event.schedule != '30 4 * * 0,2-6' && inputs.tarea != 'ampliar'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
@@ -58,7 +71,7 @@ jobs:
           git config user.email "vibra-bot@users.noreply.github.com"
           git add data/editions data/img 2>/dev/null || git add data/editions
           if git diff --cached --quiet; then echo "Sin cambios que guardar"; exit 0; fi
-          if [ "${{ github.event_name }}" = "push" ]; then git commit -m "Fotos propias de ediciones anteriores"; else git commit -m "Edición semanal $(date -u +%G-S%V)"; fi
+          if [ "${{ github.event_name }}" = "push" ]; then git commit -m "Fotos propias de ediciones anteriores"; elif [ "${{ github.event.schedule }}" = "30 4 * * 0,2-6" ] || [ "${{ inputs.tarea }}" = "ampliar" ]; then git commit -m "Artículos antiguos ampliados"; else git commit -m "Edición semanal $(date -u +%G-S%V)"; fi
           git pull --rebase origin main
           git push origin HEAD:main
       - uses: actions/upload-pages-artifact@v3
@@ -75,7 +88,7 @@ jobs:
         uses: actions/deploy-pages@v4
   newsletter:
     needs: deploy
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && github.event.schedule != '30 4 * * 0,2-6' && inputs.tarea != 'ampliar'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

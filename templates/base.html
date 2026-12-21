@@ -51,7 +51,7 @@
     <h4>Escríbenos y síguenos</h4>
     <nav>{% if site.contact_email %}<a href="mailto:{{ site.contact_email }}">✉ {{ site.contact_email }}</a>{% endif %}{% for name, url in (site.social or {}).items() if url %}<a href="{{ url }}" target="_blank" rel="noopener me">{{ name }}</a>{% endfor %}{% if money.newsletter_url %}<a href="{{ money.newsletter_url }}" target="_blank" rel="noopener">Newsletter</a>{% endif %}</nav>
   </div>
-  <nav><a href="{{ root }}sobre-vibra/">Qué es VIBRA</a><a href="{{ root }}archivo/">Archivo</a><a href="{{ root }}aviso-legal/">Aviso legal</a><a href="{{ root }}privacidad/">Privacidad</a><a href="{{ root }}cookies/">Cookies</a><a href="{{ root }}rss.xml">RSS</a></nav>
+  <nav><a href="{{ root }}sobre-vibra/">Qué es VIBRA</a><a href="{{ root }}archivo/">Archivo</a><a href="{{ root }}contacto/">Contacto</a><a href="{{ root }}aviso-legal/">Aviso legal</a><a href="{{ root }}privacidad/">Privacidad</a><a href="{{ root }}cookies/">Cookies</a><a href="{{ root }}rss.xml">RSS</a></nav>
   <p class="fine">VIBRA elabora artículos propios a partir de noticias publicadas por otros medios, siempre con crédito y enlace a la fuente original. Fotografías y marcas pertenecen a sus autores. Listas de música de Apple Music.{% if money.amazon_tag or money.apple_affiliate_token %} Algunos enlaces son de afiliado: si compras a través de ellos, VIBRA recibe una pequeña comisión sin coste para ti.{% endif %}</p>
   <p class="fine">© {{ year }} {{ site.name }}</p>
 </footer>
