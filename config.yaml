@@ -38,7 +38,7 @@ analytics:
 # 3) En Brevo: SMTP y API > Claves API, crea una y guárdala en GitHub como secreto BREVO_API_KEY.
 # modo: "borrador" = cada lunes la deja preparada en Brevo y tú pulsas Enviar; "enviar" = sale sola.
 newsletter:
-  brevo_list_id: ""
+  brevo_list_id: "2"   # «Su primera lista» de Brevo (la del formulario de la web)
   sender_email: "vibrarevistaoficial@gmail.com"
   sender_name: "VIBRA"
   modo: "borrador"
