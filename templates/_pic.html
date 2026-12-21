@@ -1,0 +1,13 @@
+{#- Foto de una historia: la copia local (WebP, 2 tamaños, encuadrada en su punto de interés) o, si no hay, la enlazada -#}
+{% macro pic(s, root, sizes="(max-width: 680px) 100vw, 33vw", eager=False, alt="") -%}
+{%- if s.photo -%}
+<img src="{{ root }}{{ s.photo.small }}" srcset="{{ root }}{{ s.photo.small }} {{ s.photo.sw }}w, {{ root }}{{ s.photo.src }} {{ s.photo.w }}w" sizes="{{ sizes }}" width="{{ s.photo.w }}" height="{{ s.photo.h }}" style="object-position:{{ s.photo.focus }}" {% if eager %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async" alt="{{ alt }}">
+{%- elif s.image -%}
+<img referrerpolicy="no-referrer" src="{{ s.image }}" {% if eager %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async" alt="{{ alt }}" onerror="this.remove()">
+{%- endif -%}
+{%- endmacro %}
+{% macro credit(s, cls="pcredit") -%}
+{%- set name = (s.photo.credit if s.photo else s.image_credit) -%}
+{%- set url = (s.photo.credit_url if s.photo else (s.sources[0].url if s.sources else "")) -%}
+{%- if name and (s.photo or s.image) %}<small class="{{ cls }}">Foto: {% if url %}<a href="{{ url }}" target="_blank" rel="noopener">{{ name }}</a>{% else %}{{ name }}{% endif %}</small>{% endif -%}
+{%- endmacro %}

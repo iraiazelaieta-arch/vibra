@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_pic.html" import pic %}
 {% block title %}Archivo de ediciones · {{ site.name }}{% endblock %}
 {% block content %}
 <section class="page">
   <h1>Archivo</h1>
   <p>Todas las ediciones semanales de {{ site.name }}.</p>
-  <div class="archive">{% for e in editions %}{% set s = e.sections.moda.stories[0] if e.sections.moda.stories else None %}<a href="{{ root }}semana/{{ e.id }}/">{% if s and s.image %}<img loading="lazy" referrerpolicy="no-referrer" src="{{ s.image }}" alt="" onerror="this.remove()">{% endif %}<span>Semana {{ e.week }} · {{ e.date|date }}</span><b>{{ e.headline or (s.title if s else "Edición " ~ e.id) }}</b></a>{% endfor %}</div>
+  <div class="archive">{% for e in editions %}{% set s = e.sections.moda.stories[0] if e.sections.moda.stories else None %}<a href="{{ root }}semana/{{ e.id }}/">{% if s %}{{ pic(s, root, sizes="(max-width: 680px) 100vw, 300px") }}{% endif %}<span>Semana {{ e.week }} · {{ e.date|date }}</span><b>{{ e.headline or (s.title if s else "Edición " ~ e.id) }}</b></a>{% endfor %}</div>
 </section>
 {% endblock %}

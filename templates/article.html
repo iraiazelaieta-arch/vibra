@@ -1,13 +1,14 @@
 {% extends "base.html" %}
+{% from "_pic.html" import pic, credit %}
 {% block title %}{{ s.title }} · {{ site.name }}{% endblock %}
 {% block description %}{{ s.summary }}{% endblock %}
 {% block ogtype %}article{% endblock %}
-{% block ogimage %}{{ s.image or (base_url ~ '/static/img/og.png') }}{% endblock %}
+{% block ogimage %}{{ (base_url ~ '/' ~ s.photo.src) if s.photo else (s.image or (base_url ~ '/static/img/og.png')) }}{% endblock %}
 {% block meta %}<meta property="article:published_time" content="{{ e.generated_at or e.date }}">
 <meta property="article:section" content="{{ sec.title }}">{% endblock %}
 {% block jsonld %}{% set url = base_url ~ '/semana/' ~ e.id ~ '/' ~ s.slug ~ '/' %}<script type="application/ld+json">{{ {
   "@context": "https://schema.org", "@type": "NewsArticle", "headline": s.title[:110], "description": s.summary,
-  "image": [s.image] if s.image else [base_url ~ "/static/img/og.png"], "datePublished": e.generated_at or e.date,
+  "image": [base_url ~ "/" ~ s.photo.src] if s.photo else ([s.image] if s.image else [base_url ~ "/static/img/og.png"]), "datePublished": e.generated_at or e.date,
   "articleSection": sec.title, "inLanguage": "es", "mainEntityOfPage": url,
   "author": {"@type": "Organization", "name": site.name, "url": base_url ~ "/"},
   "publisher": {"@type": "Organization", "name": site.name, "logo": {"@type": "ImageObject", "url": base_url ~ "/static/img/icon-512.png"}},
@@ -32,7 +33,7 @@
       <button class="sh" type="button" data-copy>Copiar enlace</button>
     </div>
   </div>
-  {% if s.image %}<figure class="cover"><img referrerpolicy="no-referrer" fetchpriority="high" decoding="async" src="{{ s.image }}" alt="" onerror="this.parentNode.remove()">{% if s.image_credit %}<figcaption>Foto: {{ s.image_credit }}</figcaption>{% endif %}</figure>{% endif %}
+  {% if s.photo or s.image %}<figure class="cover">{{ pic(s, root, sizes="(max-width: 800px) 100vw, 760px", eager=True, alt=s.title) }}<figcaption>{{ credit(s, "") }}</figcaption></figure>{% endif %}
   <div class="prose">
     {% for p in s.body or [] %}{% if p.startswith("## ") %}<h2>{{ p[3:] }}</h2>{% else %}<p>{{ p }}</p>{% endif %}{% if loop.index == 2 and s.highlight %}<blockquote class="pull">{{ s.highlight }}</blockquote>{% endif %}{% if loop.index == 5 and loop.length > 8 %}{% include "_ad.html" %}{% endif %}{% endfor %}
     {% if s.why %}<p class="why"><b>¿Por qué importa?</b> {{ s.why }}</p>{% endif %}
@@ -40,7 +41,7 @@
   {% if money.amazon_tag and s.shop %}<p class="shopline"><b>Encuéntralo en Amazon:</b> <a href="https://www.amazon.es/s?k={{ quote(s.shop) }}&tag={{ money.amazon_tag }}" rel="sponsored noopener" target="_blank">{{ s.shop }} →</a> <small>Enlace de afiliado</small></p>{% endif %}
   <aside class="origin">
     <b>{{ "Fuentes" if s.sources|length > 1 else "Fuente" }}</b>
-    <p>{% if s.body %}Artículo de VIBRA elaborado a partir de la información publicada por{% else %}Resumen de VIBRA de la noticia publicada por{% endif %} {% for f in s.sources %}{{ f.name }}{{ ", " if not loop.last }}{% endfor %}.</p>
+    <p>{% if s.body %}Artículo de VIBRA elaborado a partir de la información publicada por{% else %}Resumen de VIBRA de la noticia publicada por{% endif %} {% for f in s.sources %}{{ f.name }}{{ ", " if not loop.last }}{% endfor %}. <a class="how" href="{{ root }}sobre-vibra/#como-trabajamos">Cómo trabajamos</a></p>
     <div>{% for f in s.sources %}<a class="btn ghost" href="{{ f.url }}" target="_blank" rel="noopener">Leer la noticia original en {{ f.name }} ↗</a>{% endfor %}</div>
   </aside>
 </article>
@@ -50,7 +51,7 @@
   <h2>Sigue leyendo en VIBRA</h2>
   <div class="rel">{% for rsid, rsec, o in related %}
     <a class="relcard" href="{{ root }}semana/{{ e.id }}/{{ o.slug }}/">
-      <span class="thumb">{% if o.image %}<img loading="lazy" referrerpolicy="no-referrer" src="{{ o.image }}" alt="" onerror="this.remove()">{% endif %}</span>
+      <span class="thumb">{{ pic(o, root, sizes="112px") }}</span>
       <span class="txt"><small>{{ rsec.title }}</small><b>{{ o.title }}</b></span>
     </a>{% endfor %}
   </div>

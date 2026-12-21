@@ -1,10 +1,11 @@
+{% from "_pic.html" import pic, credit %}
 {% set href = root ~ 'semana/' ~ e.id ~ '/' ~ s.slug ~ '/' %}
 <article class="card{% if big %} big{% endif %}">
-  <a class="media" href="{{ href }}">
-    {% if s.image %}<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="{{ s.image }}" alt="" onerror="this.remove()">{% endif %}
+  <div class="mwrap"><a class="media" href="{{ href }}">
+    {{ pic(s, root, sizes="(max-width: 680px) 100vw, (max-width: 980px) 50vw, 60vw" if big else "(max-width: 680px) 100vw, (max-width: 980px) 50vw, 33vw") }}
     <span class="tag">{{ s.sources[0].name }}</span>
-    {% if s.image_credit %}<span class="credit">Foto: {{ s.image_credit }}</span>{% endif %}
   </a>
+  {{ credit(s) }}</div>
   <div class="body">
     <h3><a href="{{ href }}">{{ s.title }}</a></h3>
     {% if s.summary %}<p>{{ s.summary }}</p>{% endif %}

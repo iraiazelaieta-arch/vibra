@@ -28,9 +28,12 @@ import requests
 import yaml
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+import images
+
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env", override=False)
 DATA = ROOT / "data" / "editions"
+IMG = ROOT / "data" / "img"
 OUT = ROOT / "site"
 UA = "Mozilla/5.0 (compatible; VibraBot/1.0; +https://github.com)"
 STOPWORDS = set("""a al algo como con de del el ella en era es esta este esto la las lo los mas más me mi muy no o para pero por que qué se sin sobre su sus tu un una uno y ya
@@ -88,16 +91,6 @@ def feed_image(e):
     return ""
 
 
-def og_image(url):
-    try:
-        r = requests.get(url, headers={"User-Agent": UA}, timeout=15)
-        m = re.search(r'<meta[^>]+(?:property|name)=["\'](?:og:image|twitter:image)["\'][^>]+content=["\']([^"\']+)', r.text) or \
-            re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:og:image|twitter:image)', r.text)
-        return html.unescape(m.group(1)) if m else ""
-    except Exception:
-        return ""
-
-
 def page_text(url, limit=4000):
     """Texto de los párrafos de la noticia original, solo como material de referencia para la IA."""
     try:
@@ -116,19 +109,28 @@ def page_text(url, limit=4000):
     return out[:limit]
 
 
-def fill_images(stories):
-    """Busca la imagen og:image de la fuente principal de cada historia (todas a la vez)."""
-    def first_image(story):
-        for source in story.get("sources", []):
-            if isinstance(source, dict) and source.get("url"):
-                image = og_image(source["url"])
-                if image:
-                    return image, source.get("name", "")
-        return story.get("image", ""), story.get("image_credit", "")
+def fill_images(stories, edition_id):
+    """Foto real de cada historia, sacada de su noticia original, revisada y encuadrada (ver images.py)."""
+    pending = [st for st in stories if not st.get("photo")]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        ok = list(pool.map(lambda st: images.localize(st, edition_id, IMG), pending))
+    for st, good in zip(pending, ok):
+        if not good:
+            st["photo_tries"] = st.get("photo_tries", 0) + 1
+    log(f"  · fotos: {sum(ok)}/{len(pending)} nuevas de buena calidad")
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for story, (image, credit) in zip(stories, pool.map(first_image, stories)):
-            story["image"], story["image_credit"] = image, credit
+
+def localize_all(max_tries=2):
+    """Pone foto local a las historias de ediciones anteriores que aún no la tienen."""
+    for p in sorted(DATA.glob("*.json")):
+        ed = json.loads(p.read_text(encoding="utf-8"))
+        stories = [st for sec in ed.get("sections", {}).values() for st in sec.get("stories", [])
+                   if not st.get("photo") and st.get("photo_tries", 0) < max_tries]
+        if not stories:
+            continue
+        log(f"Fotos de {ed['id']}: {len(stories)} pendientes")
+        fill_images(stories, ed["id"])
+        p.write_text(json.dumps(ed, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def fetch_feeds(feeds, since):
@@ -574,10 +576,11 @@ Para cada una escribe con tus propias palabras, con una opinión editorial clara
 - "resumen": 2-3 frases originales en español (50-80 palabras) explicando qué ha pasado y por qué importa
 - "clave": una frase corta con valor editorial, qué significado tiene para la cultura actual (máx. 20 palabras)
 - "compra": búsqueda de 2-5 palabras para encontrar en Amazon un producto real relacionado; vacío si no hay nada lógico
+- "foto": nombre exacto de la persona, película, serie, disco, marca o desfile protagonista (2-5 palabras), para buscar su foto
 - "fuentes": lista de índices enteros basados en cero, por ejemplo [0, 2], de las noticias en las que se basa
 No inventes datos que no estén en las noticias.
 Devuelve SOLO JSON válido, sin Markdown. En "fuentes" usa índices enteros basados en cero: 0 es la primera noticia, 1 la segunda, etc.
-Formato exacto: {{"historias": [{{"titulo": "", "resumen": "", "clave": "", "compra": "", "fuentes": [0]}}]}}
+Formato exacto: {{"historias": [{{"titulo": "", "resumen": "", "clave": "", "compra": "", "foto": "", "fuentes": [0]}}]}}
  
 NOTICIAS:
 {items}"""
@@ -700,6 +703,7 @@ def ai_section(name, candidates, n, key, models, avoid_titles=(), spare=2):
             "summary": summary,
             "why": str(story.get("clave") or "").strip(),
             "shop": str(story.get("compra") or "").strip()[:60],
+            "photo_query": str(story.get("foto") or "").strip()[:60],
             "sources": sources,
             "image": image_item.get("image", "") if image_item else "",
             "image_credit": image_item.get("source", "") if image_item else "",
@@ -777,15 +781,20 @@ def _apply_article(story, a):
         if paras:
             body += ([f"## {sub}"] if sub and body else []) + paras
     words = sum(len(p.split()) for p in body if not p.startswith("## "))
-    if words < 250:
-        log(f"  ! artículo demasiado corto ({words} palabras): {story['title'][:60]}")
+    if words < 250 or words <= story.get("_words", 0):
+        if words < 250:
+            log(f"  ! artículo demasiado corto ({words} palabras): {story['title'][:60]}")
         return False
     story["body"] = body
+    story["_words"] = words
     story["highlight"] = (a.get("destacado") or "").strip().strip('"«»')
     return True
 
 
-def ai_articles(jobs, key, models, batch=2):
+MIN_WORDS = 550  # por debajo, el artículo se vuelve a pedir una vez (se queda la versión más larga)
+
+
+def ai_articles(jobs, key, models, batch=1):
     """Escribe los artículos de TODAS las secciones a la vez.
     jobs = [(nombre_sección, [historias])]. Antes se hacía sección a sección y de 2 en 2, en serie."""
     stories = [s for _, sts in jobs for s in sts]
@@ -794,16 +803,20 @@ def ai_articles(jobs, key, models, batch=2):
     with ThreadPoolExecutor(max_workers=10) as pool:
         texts = dict(zip(links, pool.map(page_text, links)))
 
-    def write(name, chunk):
+    def write(name, chunk, longer=False):
         blocks = []
         for i, s in enumerate(chunk):
             refs = "\n".join(f"Material de {c['source']}: {texts.get(c['link']) or c['summary']}" for c in s.get("_ctx", []))
             blocks.append(f"### [{i}] {s['title']}\nResumen: {s['summary']}\n{refs}")
-        data = gemini(ARTICLE_PROMPT.format(section=name, items="\n\n".join(blocks)), key, models, ARTICLE_SCHEMA,
+        prompt = ARTICLE_PROMPT.format(section=name, items="\n\n".join(blocks))
+        if longer:
+            prompt += ("\n\nIMPORTANTE: la versión anterior se quedó corta. Este artículo debe tener AL MENOS 700 palabras: "
+                       "4 bloques con 3 párrafos cada uno, con más contexto, antecedentes y consecuencias.")
+        data = gemini(prompt, key, models, ARTICLE_SCHEMA,
                       label=f"{len(chunk)} artículo(s) de {name}") or {}
         for a in data.get("articulos", []) if isinstance(data, dict) else []:
             i = a.get("id")
-            if isinstance(i, int) and 0 <= i < len(chunk) and not chunk[i].get("body"):
+            if isinstance(i, int) and 0 <= i < len(chunk):
                 _apply_article(chunk[i], a)
 
     def run(tasks):
@@ -812,13 +825,16 @@ def ai_articles(jobs, key, models, batch=2):
 
     # 2) todos los lotes a la vez (el límite de peticiones lo controla gemini())
     run([(name, sts[i:i + batch]) for name, sts in jobs for i in range(0, len(sts), batch)])
-    # 3) segunda oportunidad, de uno en uno, para los que fallaron o salieron cortos
-    missing = [(name, [s]) for name, sts in jobs for s in sts if not s.get("body")]
-    if missing:
-        log(f"  · reintento de {len(missing)} artículo(s) que fallaron")
-        run(missing)
+    # 3) segunda oportunidad para los que fallaron o salieron cortos (se queda la versión más larga)
+    retry = [(name, [s]) for name, sts in jobs for s in sts if s.get("_words", 0) < MIN_WORDS]
+    if retry:
+        log(f"  · se vuelven a pedir {len(retry)} artículo(s) que fallaron o tenían menos de {MIN_WORDS} palabras")
+        with ThreadPoolExecutor(max_workers=GEMINI_PARALLEL) as pool:
+            list(pool.map(lambda t: write(*t, longer=True), retry))
     for name, sts in jobs:
-        log(f"  · artículos propios de {name}: {sum(1 for s in sts if s.get('body'))}/{len(sts)}")
+        words = [s.pop("_words", 0) for s in sts]
+        log(f"  · artículos propios de {name}: {sum(1 for w in words if w)}/{len(sts)}, "
+            f"media {round(sum(words) / max(1, sum(1 for w in words if w)))} palabras")
 
 
 # ---------------------------------------------------------------- edición
@@ -878,13 +894,15 @@ def make_edition(cfg):
         stories = ai_section(sec["title"], candidates, n, gkey, cfg["ai"]["models"],
                              avoid_titles=previous_titles(edition["id"], sid, n * 2)) if candidates else []
         if not stories and candidates:
-            raise RuntimeError(f"Gemini no generó historias válidas para {sec['title']}; "
-                               "revisa la respuesta anterior y la cuota de la API")
+            # No se tira toda la edición por una sección: esa sale con los titulares y resúmenes de las fuentes.
+            log(f"  ! Gemini no generó historias para {sec['title']}; esta sección saldrá sin artículos propios")
         return sid, sec, ranked, stories
 
     with ThreadPoolExecutor(max_workers=len(cfg["sections"])) as pool:
         prepared = list(pool.map(lambda kv: prepare(*kv), cfg["sections"].items()))
     log(f"Historias elegidas en {time.time() - t0:.0f} s")
+    if not any(stories for *_, stories in prepared):
+        raise RuntimeError("Gemini no generó historias para ninguna sección; revisa los avisos anteriores y la cuota de la API")
 
     # 2) Sin temas repetidos ENTRE secciones (p. ej. la misma artista en Moda y en Música):
     #    la sección posterior la cambia por una de reserva.
@@ -916,7 +934,7 @@ def make_edition(cfg):
         heads = diverse_pick(ranked, 8, per_source=2, avoid_tokens=taken_tokens, avoid_urls=taken_urls)
         edition["sections"][sid] = {"title": sec["title"], "stories": stories, "headlines": [
             {"title": c["title"], "source": c["source"], "url": c["link"], "image": c.get("image", "")} for c in heads]}
-    fill_images([s for sec in edition["sections"].values() for s in sec["stories"]])
+    fill_images([s for sec in edition["sections"].values() for s in sec["stories"]], edition["id"])
 
     log("Listas y valoraciones")
     edition["sections"]["musica"]["albums"] = apple_music_chart(country, "albums")
@@ -1003,6 +1021,8 @@ def render(cfg):
         shutil.rmtree(OUT)
     OUT.mkdir()
     shutil.copytree(ROOT / "static", OUT / "static")
+    if IMG.exists():
+        shutil.copytree(IMG, OUT / "img")
 
     def write(path, template, depth, **ctx):
         dest = OUT / path
@@ -1037,9 +1057,12 @@ def render(cfg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--render", action="store_true", help="solo regenerar la web")
+    ap.add_argument("--images", action="store_true", help="poner foto propia a las historias que no la tengan y regenerar la web")
     args = ap.parse_args()
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
-    if not args.render:
+    if args.images:
+        localize_all()
+    elif not args.render:
         edition = make_edition(cfg)
         DATA.mkdir(parents=True, exist_ok=True)
         (DATA / f"{edition['id']}.json").write_text(json.dumps(edition, ensure_ascii=False, indent=1), encoding="utf-8")
