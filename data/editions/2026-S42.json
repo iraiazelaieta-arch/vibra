@@ -433,7 +433,7 @@
       "¿Crees que este nuevo álbum superará el listón de su aclamado debut o nos sorprenderá con un giro todavía más radical? Cuéntanos tus impresiones y debate con nosotros en los comentarios."
      ],
      "highlight": "El creador continúa explorando melodías frescas y vanguardistas mientras encara el desafío de superar el gigantesco impacto crítico de su debut discográfico previo.",
-     "photo_tries": 1
+     "photo_tries": 2
     },
     {
      "title": "Ruslana reivindica la autenticidad sonora y emocional en su debut 'ANOMIA'",
@@ -460,7 +460,18 @@
       "Frente a los estándares inalcanzables que a menudo impone la industria, la propuesta de la joven de veintiún años reivindica la honestidad lírica como el único camino posible para construir una carrera sólida y duradera en la música actual."
      ],
      "highlight": "Ruslana demuestra que la autenticidad sonora y las letras honestas son el mejor antídoto contra la velocidad de la industria pop actual.",
-     "photo_tries": 1
+     "photo_tries": 1,
+     "photo": {
+      "src": "img/2026-S42/6a8321f7146a-1280.webp",
+      "w": 1280,
+      "h": 947,
+      "small": "img/2026-S42/6a8321f7146a-640.webp",
+      "sw": 640,
+      "focus": "52.3% 32.1%",
+      "credit": "Jenesaispop",
+      "credit_url": "https://jenesaispop.com/2026/10/11/531892/ruslana-entrevista/",
+      "original": "https://jenesaispop.com/wp-content/uploads/2026/10/012RUSLANA_ANOMIA_ZARZA_ALFONLOPZ-1-1.jpg"
+     }
     },
     {
      "title": "Troye Sivan arrasa entre el público y corona el lanzamiento favorito de la semana",

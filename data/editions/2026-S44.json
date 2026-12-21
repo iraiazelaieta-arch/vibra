@@ -45,10 +45,21 @@
        "url": "https://www.elle.com/es/moda/compras-elle/a74275542/5-blusas-romanticas-mango-tendencia-otono-2026-perfectas-cenas-amigas/"
       }
      ],
-     "image": "https://hips.hearstapps.com/hmg-prod/images/bdd1f97b-5bca-4d62-8e08-75c045d9fab8.jpg",
+     "image": "https://hips.hearstapps.com/hmg-prod/images/bdd1f97b-5bca-4d62-8e08-75c045d9fab8.jpg?resize=1600:*",
      "image_credit": "Elle España",
      "ai": false,
-     "photo_tries": 1
+     "photo_tries": 1,
+     "photo": {
+      "src": "img/2026-S44/bc6f3e12621b-1280.webp",
+      "w": 1280,
+      "h": 847,
+      "small": "img/2026-S44/bc6f3e12621b-640.webp",
+      "sw": 640,
+      "focus": "44.2% 10.9%",
+      "credit": "Elle España",
+      "credit_url": "https://www.elle.com/es/moda/compras-elle/a74275542/5-blusas-romanticas-mango-tendencia-otono-2026-perfectas-cenas-amigas/",
+      "original": "https://hips.hearstapps.com/hmg-prod/images/bdd1f97b-5bca-4d62-8e08-75c045d9fab8.jpg?resize=1600:*"
+     }
     },
     {
      "title": "El regreso de la chaqueta de ante marrón: los 5 diseños más bonitos de Zara, Mango y Parfois del básico infalible de Sophie de Edimburgo para llevar todo el otoño",
@@ -116,7 +127,7 @@
      "image": "https://hips.hearstapps.com/hmg-prod/images/d8225126-3f24-44ba-b6b1-eaade5ff98ab.jpg",
      "image_credit": "Elle España",
      "ai": false,
-     "photo_tries": 1
+     "photo_tries": 2
     },
     {
      "title": "Si hay una chaqueta tendencia de este otoño, que puedes incorporar ya a tu armario, es esta que por su corte favorece a todas",
@@ -213,7 +224,7 @@
      "image": "https://jenesaispop.com/wp-content/uploads/2026/10/fine-jazz-dreams.jpg",
      "image_credit": "Jenesaispop",
      "ai": false,
-     "photo_tries": 1
+     "photo_tries": 2
     },
     {
      "title": "LL Cool J Lands Rock the Bells Las Vegas Residency",
